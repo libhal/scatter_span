@@ -20,6 +20,7 @@ module;
 #include <cstddef>
 #include <initializer_list>
 #include <iterator>
+#include <memory>
 #include <span>
 #include <type_traits>
 
@@ -517,6 +518,61 @@ public:
     : scatter_span(
         std::span<std::span<T> const>(p_spans.begin(), p_spans.end()))
   {
+  }
+
+  /**
+   * @brief Constructs a scatter_span from a brace-enclosed list of elements.
+   *
+   * @details For short, fixed data at the call site, which then needs no array
+   * of its own. Only for a constant @c T, since the elements can't be changed.
+   *
+   * @code
+   * void send(mem::scatter_span<std::uint8_t const> payload);
+   *
+   * send({ 0x01, 0x80 });
+   * @endcode
+   *
+   * @param p_elements The elements, viewed as one chunk.
+   * @param p_chunk Leave this out. It holds the chunk's span, and lasts for as
+   *                long as the list does: until the end of the full expression.
+   */
+  constexpr scatter_span(
+    std::initializer_list<std::remove_const_t<T>> p_elements
+    [[MEM_LIFETIMEBOUND]],
+    std::span<T>&& p_chunk [[MEM_LIFETIMEBOUND]] = {})
+    requires std::is_const_v<T>
+  {
+    p_chunk = std::span<T>(p_elements.begin(), p_elements.size());
+    m_spans = std::span<std::span<T> const>(&p_chunk, 1);
+    m_final_len = p_chunk.size();
+  }
+
+  /**
+   * @brief Constructs a scatter_span that points at a single object.
+   *
+   * @details Doesn't copy the object, so a function can also write to it.
+   *
+   * @code
+   * void receive(mem::scatter_span<std::uint8_t> buffer);
+   *
+   * std::uint8_t status = 0;
+   * receive(status);
+   * @endcode
+   *
+   * @param p_element The object. It must be a @c T exactly: other types aren't
+   *                  converted, since that would point at a copy.
+   * @param p_chunk Leave this out. It holds the chunk's span, and lasts until
+   *                the end of the full expression.
+   */
+  template<typename U>
+    requires std::same_as<std::remove_const_t<U>, std::remove_const_t<T>> and
+             std::convertible_to<U*, T*>
+  constexpr scatter_span(U& p_element [[MEM_LIFETIMEBOUND]],
+                         std::span<T>&& p_chunk [[MEM_LIFETIMEBOUND]] = {})
+  {
+    p_chunk = std::span<T>(std::addressof(p_element), 1);
+    m_spans = std::span<std::span<T> const>(&p_chunk, 1);
+    m_final_len = 1;
   }
 
   /**
