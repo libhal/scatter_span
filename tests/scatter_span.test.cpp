@@ -22,6 +22,7 @@
 #include <print>
 #include <ranges>
 #include <span>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -598,6 +599,68 @@ void basic_scatter_span_tests()
     // Verify
     expect(that % 1 == head[0]);
     expect(tail == std::array<int, 2>{ 2, 3 });
+  };
+
+  "a list of elements is one chunk"_test = [&] {
+    // Setup
+    std::vector<std::uint8_t> elements;
+    int chunks = 0;
+    auto const record = [&](scatter_span<std::uint8_t const> p_span) {
+      elements.assign_range(p_span);
+      chunks = 0;
+      for (auto const chunk : p_span.spans()) {
+        chunks += not chunk.empty();
+      }
+    };
+    std::uint8_t const variable = 4;
+    std::array<std::uint8_t, 2> const array = { 6, 7 };
+
+    // Exercise & Verify
+    record({ 1, 2, 3 });
+    expect(elements == std::vector<std::uint8_t>{ 1, 2, 3 });
+    expect(that % 1 == chunks);
+
+    record({ variable });
+    expect(elements == std::vector<std::uint8_t>{ 4 });
+
+    // Arrays are still chunks of their own
+    record({ array, array });
+    expect(elements == std::vector<std::uint8_t>{ 6, 7, 6, 7 });
+    expect(that % 2 == chunks);
+
+    record({});
+    expect(elements.empty());
+  };
+
+  "a single object is used in place"_test = [&] {
+    // Setup
+    auto const fill = [](scatter_span<std::uint8_t> p_span) {
+      for (auto const chunk : p_span.spans()) {
+        std::ranges::fill(chunk, std::uint8_t{ 9 });
+      }
+    };
+    auto const first_address = [](scatter_span<std::uint8_t const> p_span) {
+      return (*p_span.span_begin()).data();
+    };
+    std::uint8_t variable = 0;
+    std::uint8_t const constant = 5;
+
+    // Exercise
+    fill(variable);
+
+    // Verify
+    expect(that % 9 == variable);
+    expect(first_address(variable) == &variable);
+    expect(first_address(constant) == &constant);
+
+    // Anything that would point at a copy, or change a constant, is rejected
+    using read_only = scatter_span<std::uint8_t const>;
+    using writable = scatter_span<std::uint8_t>;
+    static_assert(std::is_convertible_v<std::uint8_t&, writable>);
+    static_assert(std::is_convertible_v<std::uint8_t const&, read_only>);
+    static_assert(not std::is_convertible_v<int&, read_only>);
+    static_assert(not std::is_convertible_v<std::uint8_t const&, writable>);
+    static_assert(not std::is_convertible_v<std::uint8_t, writable>);
   };
 
   "for_each_run() of two empty scatter spans calls nothing"_test = [&] {
