@@ -31,7 +31,7 @@ class scatter_span_conan(ConanFile):
     description = ("A data structure library for housing arrays of unowned data.")
     topics = ("span", "scatter", "data-structures", "non-owning", "view")
     settings = "compiler", "build_type", "os", "arch"
-    exports_sources = "modules/*", "tests/*", "CMakeLists.txt", "LICENSE"
+    exports_sources = "modules/*", "tests/*", "CMakeLists.txt", "LICENSE", "NOTICE"
     package_type = "static-library"
     shared = False
 
@@ -106,6 +106,9 @@ class scatter_span_conan(ConanFile):
         cmake = CMake(self)
         cmake.install()
         copy(self, "LICENSE",
+             dst=Path(self.package_folder) / "licenses",
+             src=self.source_folder)
+        copy(self, "NOTICE",
              dst=Path(self.package_folder) / "licenses",
              src=self.source_folder)
 
